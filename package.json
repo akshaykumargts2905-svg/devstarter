@@ -1,0 +1,24 @@
+{
+  "name": "@akshay_kumar/devgo",
+  "version": "1.0.0",
+  "description": "One command full-stack project setup tool",
+  "license": "ISC",
+  "author": "",
+  "type": "commonjs",
+  "main": "index.js",
+  "bin": {
+    "devgo": "./index.js"
+  },
+  "files": [
+    "index.js"
+  ],
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "dependencies": {
+    "commander": "^15.1.0"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.7"
+  }
+}
