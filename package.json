@@ -13,7 +13,7 @@
     "index.js"
   ],
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --check index.js"
   },
   "dependencies": {
     "commander": "^15.1.0"

@@ -3,74 +3,139 @@
 const { Command } = require("commander");
 const fs = require("fs");
 const path = require("path");
-const { execSync } = require("child_process");
+const os = require("os");
+const { spawnSync } = require("child_process");
 
 const program = new Command();
 
+// Platform-independent npm runner
+const npmCache = path.join(os.tmpdir(), "devgo-npm-cache");
+
+fs.mkdirSync(npmCache, { recursive: true });
+
+const npmEnv = {
+  ...process.env,
+  npm_config_cache: npmCache,
+  npm_config_update_notifier: "false",
+};
+
+function runNpm(args, cwd) {
+  let result;
+
+  if (process.env.npm_execpath) {
+    result = spawnSync(process.execPath, [process.env.npm_execpath, ...args], {
+      cwd,
+      stdio: "inherit",
+      env: npmEnv,
+    });
+  } else {
+    const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
+
+    result = spawnSync(npmCommand, args, {
+      cwd,
+      stdio: "inherit",
+      env: npmEnv,
+      shell: process.platform === "win32",
+    });
+  }
+
+  if (result.error) {
+    throw result.error;
+  }
+
+  if (result.status !== 0) {
+    throw new Error(`npm command failed: ${args.join(" ")}`);
+  }
+}
+
 program
-  .name("devstarter")
+  .name("devgo")
   .description("One command full-stack project setup tool")
-  .version("1.0.0");
+  .version("1.0.2");
 
 program
   .command("create <project-name>")
   .description("Create a new full-stack project")
   .action((projectName) => {
+    // Validate project name
+    if (!/^[a-zA-Z0-9_-]+$/.test(projectName)) {
+      console.error("Invalid project name!");
+      console.error("Use only letters, numbers, hyphens and underscores.");
+      process.exitCode = 1;
+      return;
+    }
+
     const projectPath = path.resolve(projectName);
 
     if (fs.existsSync(projectPath)) {
-      console.log("Project folder already exists!");
+      console.error("Project folder already exists!");
+      process.exitCode = 1;
       return;
     }
 
     try {
-      // Create main project folder
+      console.log("\nWelcome to DevGo!");
+      console.log("Creating your full-stack project...\n");
+
       fs.mkdirSync(projectPath, { recursive: true });
 
       const backendPath = path.join(projectPath, "backend");
 
       fs.mkdirSync(backendPath);
 
-      // Setup frontend
-      console.log("\nSetting up Next.js frontend...");
+      // Frontend setup
+      console.log("\nSetting up Next.js frontend...\n");
 
-      execSync(
-        'npx create-next-app@latest frontend --yes --typescript --tailwind --eslint --app --src-dir --use-npm --import-alias "@/*"',
-        {
-          cwd: projectPath,
-          stdio: "inherit",
-        },
+      runNpm(
+        [
+          "create",
+          "next-app@latest",
+          "frontend",
+          "--",
+          "--yes",
+          "--typescript",
+          "--tailwind",
+          "--eslint",
+          "--app",
+          "--src-dir",
+          "--use-npm",
+          "--import-alias",
+          "@/*",
+        ],
+        projectPath,
       );
 
-      // Setup backend
-      console.log("\nSetting up Express backend...");
+      // Backend setup
+      console.log("\nSetting up Express backend...\n");
 
-      execSync("npm init -y", {
-        cwd: backendPath,
-        stdio: "inherit",
-      });
+      runNpm(["init", "-y"], backendPath);
 
-      // Install backend packages
-      execSync(
-        "npm install express cors dotenv bcrypt jsonwebtoken @prisma/client@6 zod helmet",
-        {
-          cwd: backendPath,
-          stdio: "inherit",
-        },
+      runNpm(
+        [
+          "install",
+          "express",
+          "cors",
+          "dotenv",
+          "bcrypt",
+          "jsonwebtoken",
+          "@prisma/client@6",
+          "zod",
+          "helmet",
+        ],
+        backendPath,
       );
 
-      execSync("npm install -D prisma@6 nodemon", {
-        cwd: backendPath,
-        stdio: "inherit",
-      });
+      runNpm(["install", "-D", "prisma@6", "nodemon"], backendPath);
 
       // Initialize Prisma
-      execSync("npx prisma init --datasource-provider postgresql", {
-        cwd: backendPath,
-        stdio: "inherit",
-      });
+      console.log("\nInitializing Prisma...\n");
 
-      // Create backend folders
+      runNpm(
+        ["exec", "--", "prisma", "init", "--datasource-provider", "postgresql"],
+        backendPath,
+      );
+
+      // Backend folder structure
       const folders = [
         "src",
         "src/routes",
@@ -85,9 +150,7 @@ program
         });
       });
 
-      console.log("Backend folder structure created!");
-
-      // Create Express server
+      // Express server
       const serverCode = `
 const express = require("express");
 const cors = require("cors");
@@ -107,7 +170,7 @@ app.use(express.json());
 app.get("/api/health", (req, res) => {
   res.json({
     success: true,
-    message: "DevStarter backend is running!"
+    message: "DevGo backend is running!"
   });
 });
 
@@ -129,7 +192,7 @@ app.listen(PORT, () => {
 
       fs.writeFileSync(path.join(backendPath, "server.js"), serverCode);
 
-      // Add backend scripts
+      // Backend package.json
       const backendPackagePath = path.join(backendPath, "package.json");
 
       const backendPackage = JSON.parse(
@@ -147,7 +210,7 @@ app.listen(PORT, () => {
         JSON.stringify(backendPackage, null, 2),
       );
 
-      // Create backend environment example
+      // Environment example
       fs.writeFileSync(
         path.join(backendPath, ".env.example"),
         `PORT=5000
@@ -157,27 +220,20 @@ JWT_SECRET=your_secret_key
 `,
       );
 
-      // Create frontend API configuration
+      // Frontend environment
       fs.writeFileSync(
         path.join(projectPath, "frontend", ".env.local"),
         "NEXT_PUBLIC_API_URL=http://localhost:5000/api\n",
       );
 
-      // Create root package.json
-      console.log("\nSetting up root project...");
+      // Root setup
+      console.log("\nSetting up root project...\n");
 
-      execSync("npm init -y", {
-        cwd: projectPath,
-        stdio: "inherit",
-      });
+      runNpm(["init", "-y"], projectPath);
 
-      // Install concurrently
-      execSync("npm install -D concurrently", {
-        cwd: projectPath,
-        stdio: "inherit",
-      });
+      runNpm(["install", "-D", "concurrently"], projectPath);
 
-      // Add root scripts
+      // Root package.json
       const rootPackagePath = path.join(projectPath, "package.json");
 
       const rootPackage = JSON.parse(fs.readFileSync(rootPackagePath, "utf8"));
@@ -189,7 +245,7 @@ JWT_SECRET=your_secret_key
 
       fs.writeFileSync(rootPackagePath, JSON.stringify(rootPackage, null, 2));
 
-      // Create root gitignore
+      // Gitignore
       fs.writeFileSync(
         path.join(projectPath, ".gitignore"),
         `node_modules/
@@ -202,12 +258,12 @@ build/
 `,
       );
 
-      // Create root README
+      // README
       fs.writeFileSync(
         path.join(projectPath, "README.md"),
         `# ${projectName}
 
-Full-stack project created using DevStarter.
+Full-stack project created using DevGo.
 
 ## Frontend
 cd frontend
@@ -221,22 +277,24 @@ npm run dev
 npm run dev
 
 ## Database
-Configure your PostgreSQL DATABASE_URL in backend/.env
+Configure backend/.env using backend/.env.example.
 `,
       );
 
       console.log("\n================================");
-      console.log("DevStarter setup completed!");
+      console.log("DevGo setup completed!");
       console.log("Frontend and Backend are ready!");
       console.log("================================");
 
       console.log("\nNext steps:");
-      console.log("1. Configure backend/.env");
-      console.log("2. Run: cd " + projectName);
+      console.log(`1. cd ${projectName}`);
+      console.log("2. Configure backend/.env");
       console.log("3. Run: npm run dev");
     } catch (error) {
-      console.error("\nSetup failed:", error.message);
-      console.error("Check the error above and try again.");
+      console.error("\nDevGo setup failed!");
+      console.error(error.message);
+      console.error("\nCheck Node.js, npm and internet connection.");
+
       process.exitCode = 1;
     }
   });
