@@ -84,4 +84,4 @@ This project is licensed under the ISC License.
 
 ---
 
-Built with ❤️ by Akshay Kumar
+Built ❤️ by Akshay Kumar
