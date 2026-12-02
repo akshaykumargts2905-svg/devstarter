@@ -43,7 +43,7 @@ DevGo will automatically create the project folder and set up the frontend and b
 📂 Project Structure
 
 The generated project will have a structure similar to:
-
+```text
 my-project/
 │
 ├── frontend/
@@ -53,6 +53,7 @@ my-project/
 │ └── Express.js application
 │
 └── package.json
+```
 
 🛠️ Technologies Used
 
@@ -84,4 +85,4 @@ This project is licensed under the ISC License.
 
 ---
 
-Built with ❤️ by Akshay Kumar
+Built ❤️ by Akshay Kumar
